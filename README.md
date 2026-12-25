@@ -12,6 +12,10 @@ It decides by itself whether to check my docs (ChromaDB), search the web, or do 
 
 Hardest part was stopping it from calling the wrong tool. Still tweaking that.
 
+![Demo](docs/demo.gif)
+
+_Recorded locally in Dec 2026 against Groq (model via the `GROQ_MODEL` env var, default `openai/gpt-oss-20b` since Groq retired the Llama 3 deployments this originally called) using a one-page test PDF I generated for the demo. You can see the agent choose its `search_documents` tool before answering._
+
 ## How it Works
 
 ```
@@ -51,7 +55,7 @@ cp .env.example .env
 # mkdir -p data && cp your-paper.pdf data/
 
 # 4. Run
-python main.py  # FastAPI on :8000
+python -m uvicorn backend.main:app --port 8000  # FastAPI + chat UI on :8000
 ```
 
 Or with Docker:
@@ -69,7 +73,7 @@ Then open `http://localhost:8000` for the chat UI.
 | Agent Loop | Custom ReAct implementation |
 | Vector Store | ChromaDB |
 | Embeddings | sentence-transformers (all-MiniLM-L6-v2) |
-| LLM | Groq (Llama 3 8B) |
+| LLM | Groq (`GROQ_MODEL`, default openai/gpt-oss-20b) |
 | Web Search | Custom implementation |
 | API | FastAPI + SSE streaming |
 | Frontend | Simple HTML/JS (served by FastAPI) |

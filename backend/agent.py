@@ -34,7 +34,9 @@ Rules:
 """
 
 TOOL_IMPLEMENTATIONS = {
-    "search_documents": lambda args, store: search_documents(args.get("query", ""), store),
+    "search_documents": lambda args, store: search_documents(
+        args.get("query", ""), store
+    ),
     "web_search": lambda args, store: web_search(args.get("query", "")),
     "get_time": lambda args, store: get_time(),
 }
@@ -48,7 +50,11 @@ def run_agent_stream(user_message: str, history: list[dict], store) -> list[dict
     """
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
-        return [StreamEvent(type="error", error="GROQ_API_KEY not set. Create a .env file.").model_dump()]
+        return [
+            StreamEvent(
+                type="error", error="GROQ_API_KEY not set. Create a .env file."
+            ).model_dump()
+        ]
 
     client = Groq(api_key=api_key)
 
@@ -62,7 +68,7 @@ def run_agent_stream(user_message: str, history: list[dict], store) -> list[dict
     for step in range(MAX_STEPS):
         try:
             response = client.chat.completions.create(
-                model="llama-3.1-8b-instant",
+                model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
                 messages=messages,
                 tools=TOOL_SCHEMAS,
                 tool_choice="auto",
@@ -74,13 +80,15 @@ def run_agent_stream(user_message: str, history: list[dict], store) -> list[dict
             if step == 0 and "tool_use_failed" in str(e):
                 try:
                     # Emit warning so user knows tools were disabled
-                    events.append(StreamEvent(
-                        type="warning",
-                        content="⚠️ Tool calling temporarily unavailable — answering from knowledge only (no document/web sources)."
-                    ).model_dump())
-                    
+                    events.append(
+                        StreamEvent(
+                            type="warning",
+                            content="⚠️ Tool calling temporarily unavailable — answering from knowledge only (no document/web sources).",
+                        ).model_dump()
+                    )
+
                     response = client.chat.completions.create(
-                        model="llama-3.1-8b-instant",
+                        model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
                         messages=messages,
                         temperature=0.3,
                     )
@@ -88,9 +96,17 @@ def run_agent_stream(user_message: str, history: list[dict], store) -> list[dict
                     events.append(StreamEvent(type="done", content=answer).model_dump())
                     return events
                 except Exception as e2:
-                    events.append(StreamEvent(type="error", error=f"LLM call failed: {str(e2)}").model_dump())
+                    events.append(
+                        StreamEvent(
+                            type="error", error=f"LLM call failed: {str(e2)}"
+                        ).model_dump()
+                    )
                     return events
-            events.append(StreamEvent(type="error", error=f"LLM call failed: {str(e)}").model_dump())
+            events.append(
+                StreamEvent(
+                    type="error", error=f"LLM call failed: {str(e)}"
+                ).model_dump()
+            )
             return events
 
         choice = response.choices[0]
@@ -110,32 +126,43 @@ def run_agent_stream(user_message: str, history: list[dict], store) -> list[dict
             except Exception:
                 args = {}
 
-            result = TOOL_IMPLEMENTATIONS[name](args, store) if name in TOOL_IMPLEMENTATIONS \
+            result = (
+                TOOL_IMPLEMENTATIONS[name](args, store)
+                if name in TOOL_IMPLEMENTATIONS
                 else f"Unknown tool: {name}"
+            )
 
-            events.append(StreamEvent(
-                type="tool_call",
-                tool=name,
-                args=args,
-                result=result[:500],  # keep stream lean
-            ).model_dump())
+            events.append(
+                StreamEvent(
+                    type="tool_call",
+                    tool=name,
+                    args=args,
+                    result=result[:500],  # keep stream lean
+                ).model_dump()
+            )
 
-            messages.append({
-                "role": "assistant",
-                "tool_calls": [tool_call.model_dump()],
-                "content": None,
-            })
-            messages.append({
-                "role": "tool",
-                "tool_call_id": tool_call.id,
-                "content": result,
-            })
+            messages.append(
+                {
+                    "role": "assistant",
+                    "tool_calls": [tool_call.model_dump()],
+                    "content": None,
+                }
+            )
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": result,
+                }
+            )
 
     # Ran out of steps without a final answer
-    events.append(StreamEvent(
-        type="done",
-        content="I hit my step limit trying to answer that. Could you rephrase the question?",
-    ).model_dump())
+    events.append(
+        StreamEvent(
+            type="done",
+            content="I hit my step limit trying to answer that. Could you rephrase the question?",
+        ).model_dump()
+    )
     return events
 
 
